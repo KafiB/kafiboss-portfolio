@@ -17,7 +17,8 @@ const TypingDots = () => (
   </div>
 );
 
-const WelcomeScreen = () => (
+// ── WelcomeScreen receives onSuggestion so buttons work ──────
+const WelcomeScreen = ({ onSuggestion }: { onSuggestion: (q: string) => void }) => (
   <div className="flex flex-col items-center justify-center h-full gap-4 px-6 text-center">
     <div className="w-14 h-14 rounded-full bg-[#C778DD]/15 border border-[#C778DD]/30 flex items-center justify-center">
       <Bot size={26} className="text-[#C778DD]" />
@@ -30,9 +31,13 @@ const WelcomeScreen = () => (
     </div>
     <div className="flex flex-wrap justify-center gap-2 mt-2">
       {["What can KafiBoss do?", "Tech stack?", "Contact info?"].map((q) => (
-        <span key={q} className="font-mono text-[11px] text-[#C778DD] border border-[#C778DD]/30 px-2.5 py-1 rounded-sm cursor-default">
+        <button
+          key={q}
+          onClick={() => onSuggestion(q)}
+          className="font-mono text-[11px] text-[#C778DD] border border-[#C778DD]/30 px-2.5 py-1 rounded-sm hover:bg-[#C778DD]/10 hover:border-[#C778DD]/60 transition-colors cursor-pointer"
+        >
           {q}
-        </span>
+        </button>
       ))}
     </div>
   </div>
@@ -40,11 +45,11 @@ const WelcomeScreen = () => (
 
 export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) => {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput]       = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef  = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -61,36 +66,35 @@ export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: 
     }
   }, [messages]);
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
+  // ── handleSend accepts optional text (used by suggestion buttons) ──
+  const handleSend = async (overrideText?: string) => {
+    const text = overrideText ?? input;
+    if (!text.trim() || isLoading) return;
 
     const userMsg: Message = {
       id: Date.now().toString(),
       role: "user",
-      content: input.trim(),
+      content: text.trim(),
       timestamp: Date.now(),
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    setInput("");
+    if (!overrideText) setInput(""); // only clear input box if user typed it
     setIsLoading(true);
 
     const botMsgId = (Date.now() + 1).toString();
-    // ✅ role is "model" — matches Gemini's Message type exactly
     const botMsg: Message = {
       id: botMsgId,
       role: "model",
       content: "",
       timestamp: Date.now(),
     };
-
     setMessages((prev) => [...prev, botMsg]);
 
     try {
       const allMessages = [...messages, userMsg];
       const stream = sendMessageStream(allMessages);
       let fullText = "";
-
       for await (const chunk of stream) {
         fullText += chunk;
         setMessages((prev) =>
@@ -125,6 +129,7 @@ export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: 
         "transition-transform duration-300 ease-out",
         isOpen ? "translate-y-0" : "translate-y-full"
       )}>
+
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#3E4451] bg-[#1E2127] flex-shrink-0">
           <div className="flex items-center gap-2">
@@ -147,8 +152,9 @@ export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: 
 
         {/* Messages */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-5 scroll-smooth">
-          {messages.length === 0 ? <WelcomeScreen /> : (
-            messages.map((msg) => (
+          {messages.length === 0
+            ? <WelcomeScreen onSuggestion={handleSend} />  // ← pass handleSend as prop
+            : messages.map((msg) => (
               <div key={msg.id}
                 className={cn("flex flex-col gap-1", msg.role === "user" ? "items-end" : "items-start")}>
                 <span className="text-[9px] text-[#C778DD] uppercase tracking-widest font-bold">
@@ -174,7 +180,7 @@ export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: 
                 )}
               </div>
             ))
-          )}
+          }
         </div>
 
         {/* Input */}
@@ -190,7 +196,7 @@ export const KafiBotOverlay = ({ isOpen, onClose }: { isOpen: boolean; onClose: 
                 "placeholder:text-[#4B5263] transition-colors focus:border-[#C778DD]",
                 isLoading && "opacity-50 cursor-not-allowed"
               )} />
-            <button onClick={handleSend}
+            <button onClick={() => handleSend()}
               disabled={isLoading || !input.trim()}
               className={cn(
                 "bg-[#C778DD] p-2 text-white transition-all flex-shrink-0",
